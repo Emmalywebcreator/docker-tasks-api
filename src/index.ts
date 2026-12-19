@@ -1,5 +1,6 @@
 import express from "express"
 import { randomUUID } from "node:crypto";
+import { healthRouter } from "./health.js";
 
 type Task = {
     id: string;
@@ -16,6 +17,7 @@ const tasks = new Map<string, Task>();
 
 
 app.use(express.json());
+app.use(healthRouter);
 
 
 app.get("/tasks", (req, res) => {
