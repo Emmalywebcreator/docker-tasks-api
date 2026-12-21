@@ -1,6 +1,6 @@
-import express from "express"
-import { randomUUID } from "node:crypto";
+import express, { NextFunction, Request, Response } from "express";
 import { healthRouter } from "./health.js";
+import { pool } from "./db.js";
 
 type Task = {
     id: string;
@@ -13,69 +13,96 @@ type Task = {
 
 const app = express()
 const port = Number(process.env.PORT) || 3009;
-const tasks = new Map<string, Task>();
 
 
 app.use(express.json());
 app.use(healthRouter);
 
 
-app.get("/tasks", (req, res) => {
-    res.json([...tasks.values()]);
-})
-
-app.get("/tasks/:id", (req, res) => {
-    const task = tasks.get(req.params.id);
-    if (!task) return res.status(404).json({ error: "Task not found"});
-    res.json(task);
-});
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+type Handler = (req: Request, res: Response) => Promise<unknown>;
+const wrap = (fn: Handler) => (req: Request, res: Response, next: NextFunction) => {
+  fn(req, res).catch(next);
+};
 
 
-app.post("/tasks", (req, res) => {
-    const title = req.body?.title;
-    if (typeof title !== "string" || !title.trim()) {
-        return res.status(400).json({ error: "title is required" });
-    }
 
-    const now = new Date().toISOString();
-    const task: Task = {
-        id: randomUUID(),
-        title: title.trim(),
-        done: false,
-        created_at: now,
-        updated_at: now,
-    };
-    tasks.set(task.id, task);
-    res.status(201).json(task);
-});
+app.get("/tasks", wrap(async(req, res) => {
+    const { rows } = await pool.query("SELECT * FROM tasks ORDER BY created_at");
+    res.json(rows);
+}));
 
-app.patch("/tasks/:id", (req, res) => {
-    const task = tasks.get(req.params.id);
-    if (!task) return res.status(404).json({ error: "Task not found" });
-
-    const { title, done } = req.body ?? {};
-    if (title !== undefined && (typeof title !== "string"  || !title.trim())) {
-        return res.status(400).json({ error: "title must be a non-empty string" });
-    }
-    if (done !== undefined && typeof done !== "boolean") {
-        return res.status(400).json({ error: "done must be a bolean"});
-    }
-
-    if (title !== undefined) task.title = title.trim();
-    if (done !== undefined) task.done = done;
-    task.updated_at = new Date().toISOString();
-    res.json(task);
-});
+app.get("/tasks/:id", wrap(async (req, res) => {
+    const id = String(req.params.id);
+    if (!UUID.test(id)) return res.status(404).json({ error: "Task not found" });
+  const { rows } = await pool.query("SELECT * FROM tasks WHERE id = $1", [id]);
+  if (!rows[0]) return res.status(404).json({ error: "Task not found" });
+  res.json(rows[0]);
+}));
 
 
-app.delete("/tasks/:id", (req, res) => {
-    if (!tasks.delete(req.params.id)) {
-        return res.status(404).json({ error: "Task noe found" });
-    }
-    res.status(204).end();
-});
+app.post("/tasks", wrap(async (req, res) => {
+  const title = req.body?.title;
+  if (typeof title !== "string" || !title.trim()) {
+    return res.status(400).json({ error: "title is required" });
+  }
+  const { rows } = await pool.query(
+    "INSERT INTO tasks (title) VALUES ($1) RETURNING *",
+    [title.trim()],
+  );
+  res.status(201).json(rows[0]);
+}));
 
 
-app.listen(port, "0.0.0.0", () => {
-    console.log(`API running on port ${port}`);
+app.patch("/tasks/:id", wrap(async (req, res) => {
+  const id = String(req.params.id);
+  if (!UUID.test(id)) return res.status(404).json({ error: "Task not found" });
+
+  const { title, done } = req.body ?? {};
+  if (title !== undefined && (typeof title !== "string" || !title.trim())) {
+    return res.status(400).json({ error: "title must be a non-empty string" });
+  }
+  if (done !== undefined && typeof done !== "boolean") {
+    return res.status(400).json({ error: "done must be a boolean" });
+  }
+
+  const { rows } = await pool.query(
+    `UPDATE tasks
+        SET title = COALESCE($2, title),
+            done = COALESCE($3, done),
+            updated_at = now()
+      WHERE id = $1
+      RETURNING *`,
+    [id, title?.trim() ?? null, done ?? null],
+  );
+  if (!rows[0]) return res.status(404).json({ error: "Task not found" });
+  res.json(rows[0]);
+}));
+
+
+app.delete("/tasks/:id", wrap(async (req, res) => {
+  const id = String(req.params.id);
+  if (!UUID.test(id)) return res.status(404).json({ error: "Task not found" });
+  const result = await pool.query("DELETE FROM tasks WHERE id = $1", [id]);
+  if (result.rowCount === 0) return res.status(404).json({ error: "Task not found" });
+  res.status(204).end();
+}));
+
+
+async function start() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS tasks (
+      id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      title      text NOT NULL,
+      done       boolean NOT NULL DEFAULT false,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  app.listen(port, "0.0.0.0", () => console.log(`API running on port ${port}`));
+}
+
+start().catch((err) => {
+  console.error("Startup failed:", err.message);
+  process.exit(1);
 });
