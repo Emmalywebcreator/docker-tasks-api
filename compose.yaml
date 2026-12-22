@@ -11,6 +11,12 @@ services:
     depends_on:
       - db
     restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3009/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
 
   db:
     image: postgres:16-alpine
@@ -19,6 +25,13 @@ services:
       POSTGRES_DB: tasks
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d tasks"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
 
 volumes:
   pgdata:
