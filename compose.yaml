@@ -9,7 +9,8 @@ services:
       DB_PASSWORD: devpass
       DB_NAME: tasks
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     restart: on-failure
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3009/health"]
@@ -31,7 +32,6 @@ services:
       timeout: 3s
       retries: 10
       start_period: 5s
-
 
 volumes:
   pgdata:
