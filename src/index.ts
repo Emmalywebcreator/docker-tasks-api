@@ -1,6 +1,7 @@
 import express, { NextFunction, Request, Response } from "express";
 import { healthRouter } from "./health.js";
 import { pool } from "./db.js";
+import { registerShutdown } from "./shutdown.js";
 
 type Task = {
     id: string;
@@ -99,7 +100,8 @@ async function start() {
       updated_at timestamptz NOT NULL DEFAULT now()
     )
   `);
-  app.listen(port, "0.0.0.0", () => console.log(`API running on port ${port}`));
+  const server = app.listen(port, "0.0.0.0", () => console.log(`API running on port ${port}`));
+  registerShutdown(server);
 }
 
 start().catch((err) => {

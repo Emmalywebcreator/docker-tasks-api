@@ -12,6 +12,7 @@ services:
       db:
         condition: service_healthy
     restart: on-failure
+    init: true
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3009/health"]
       interval: 5s
