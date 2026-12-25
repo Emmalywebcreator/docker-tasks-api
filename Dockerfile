@@ -14,5 +14,6 @@ ENV NODE_ENV=production PORT=3009
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package*.json ./
+USER node
 EXPOSE 3009
 CMD ["node", "dist/index.js"]
