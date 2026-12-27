@@ -1,0 +1,16 @@
+name: floci-local
+services:
+  floci:
+    image: floci/floci:latest
+    container_name: floci
+    user: root
+    ports:
+      - "4566:4566"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - floci-data:/var/lib/floci
+    environment:
+      FLOCI_DATA_DIR: /var/lib/floci
+
+volumes:
+  floci-data:
