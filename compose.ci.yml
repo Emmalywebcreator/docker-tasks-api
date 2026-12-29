@@ -1,0 +1,10 @@
+# CI override build, test and scan the same Alpine image we ship
+
+services:
+  api:
+    image: tasks-api:ci
+    build:
+      dockerfile: Dockerfile
+    healthcheck:
+      test: !override ["CMD", "wget", "-qO-", "http://127.0.0.1:3009/health"]
+      

@@ -24,3 +24,20 @@ jobs:
           cache: npm
       - run: npm ci 
       - run: npx tsc --noEmit
+  test-and-scan:
+    needs: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build image and run smoke test
+        run: ./scripts/smoke-test.sh
+
+      - name: Scan the same image with Trivy
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.77.0 image \
+            --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --exit-code 1 tasks-api:ci
