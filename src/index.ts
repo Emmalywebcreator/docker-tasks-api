@@ -107,4 +107,4 @@ async function start() {
 start().catch((err) => {
   console.error("Startup failed:", err.message);
   process.exit(1);
-});
+});const broken: number = "not a number";
