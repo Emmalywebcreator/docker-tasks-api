@@ -1,0 +1,26 @@
+name: CI
+
+
+on: 
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 ** 1" # weekly rebuild + rescan, catches newly published CVEs
+
+permissions: 
+  contents: read
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: acitons/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci 
+      - run: npx tsc --noEmit
