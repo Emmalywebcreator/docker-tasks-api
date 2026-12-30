@@ -41,3 +41,42 @@ jobs:
             aquasec/trivy:0.77.0 image \
             --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
             --exit-code 1 tasks-api:ci
+
+      - name: Start local AWS (Floci)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          HOST=000000000000.dkr.ecr.us-east-1.localhost
+
+          [ -f /etc/docker/daemon.json ] || echo '{}' | sudo tee /etc/docker/daemon.json > /dev/null
+
+          jq --arg h "$HOST:4566" \
+            '."insecure-registries" = ((."insecure-registries" // []) + [$h] | unique)' \
+            /etc/docker/daemon.json > /tmp/daemon.json
+
+          sudo mv /tmp/daemon.json /etc/docker/daemon.json
+          echo "127.0.0.1 $HOST" | sudo tee -a /etc/hosts
+
+          sudo systemctl restart docker
+          docker compose -f compose.floci.yml up -d
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:4566/_localstack/health >/dev/null; then
+              echo "Floci is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "Floci did not become ready"
+          docker logs floci
+          exit 1
+
+      - name: Push image to ECR (Floci)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          AWS_ENDPOINT_URL: http://localhost:4566
+          AWS_ACCESS_KEY_ID: test
+          AWS_SECRET_ACCESS_KEY: test
+          AWS_DEFAULT_REGION: us-east-1
+          TAG: ${{ github.sha }}
+        run: ./scripts/push-to-ecr.sh
